@@ -124,7 +124,7 @@ fun AppTile(
 
 /** Tile for apps without a TV banner: icon over a gradient tinted with the icon's color. */
 @Composable
-private fun IconTileContent(app: LauncherApp) {
+internal fun IconTileContent(app: LauncherApp) {
     val base = lerp(app.accent, ToolkitColors.Surface, 0.55f)
     Box(
         Modifier
@@ -175,7 +175,7 @@ internal fun MoveOverlay() {
 }
 
 /** The app's accent pushed bright enough to read as light on a dark background. */
-private fun glowColor(accent: Color): Color {
+internal fun glowColor(accent: Color): Color {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(accent.toArgb(), hsv)
     hsv[1] = hsv[1].coerceAtMost(0.85f)

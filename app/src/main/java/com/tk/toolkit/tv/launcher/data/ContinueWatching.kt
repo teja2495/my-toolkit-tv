@@ -1,10 +1,12 @@
 package com.tk.toolkit.tv.launcher.data
 
+import android.content.Context
 import android.content.Intent
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
 import androidx.core.net.toUri
 import com.tk.toolkit.tv.R
+import com.tk.toolkit.tv.launcher.data.AppActions.appLaunchIntent
 
 /** A show or list pinned to the home screen that opens straight into its streaming app. */
 data class WatchItem(
@@ -14,15 +16,24 @@ data class WatchItem(
     val glow: Color,
     /** App that opens [uri]; the item is only shown while it's installed. */
     val packageName: String,
-    val uri: String,
+    /** Null for items that open the app itself and press [pressViewId]. */
+    val uri: String? = null,
+    /** Resource name of a button in the app for the accessibility helper to press once it's open. */
+    val pressViewId: String? = null,
     /** Caption drawn over the artwork, for artwork that is only a logo. */
     val caption: String? = null,
     val removable: Boolean = true,
 ) {
-    fun intent(): Intent =
-        Intent(Intent.ACTION_VIEW, uri.toUri())
-            .setPackage(packageName)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    fun intent(context: Context): Intent? {
+        if (uri != null) {
+            return Intent(Intent.ACTION_VIEW, uri.toUri())
+                .setPackage(packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // Start fresh, so the app opens on its main screen where the button is.
+        return context.appLaunchIntent(packageName)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
 }
 
 object ContinueWatching {
@@ -37,6 +48,17 @@ object ContinueWatching {
             // The TV app plays a /playlist link; its own "browse" route opens the playlist page.
             uri = "https://www.youtube.com/tv?c=VLWL",
             caption = "Watch Later",
+            removable = false,
+        ),
+        WatchItem(
+            key = "mxplayer:last-played",
+            title = "MX Player Last Played",
+            artwork = R.drawable.continue_mx_player,
+            glow = Color(0xFF3C8CF0),
+            packageName = "com.mxtech.videoplayer.ad",
+            // MX Player has no intent for this, so press the play button in its header.
+            pressViewId = "com.mxtech.videoplayer.ad:id/play_last",
+            caption = "Last Played",
             removable = false,
         ),
         WatchItem(

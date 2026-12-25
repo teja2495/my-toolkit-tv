@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 
 private const val COLUMNS = 5
 private const val MORE_APPS_KEY = "toolkit:more-apps"
+private const val RESUME_KEY = "toolkit:resume"
 private const val WATCH_TITLE_KEY = "toolkit:continue-watching-title"
 private const val APPS_TITLE_KEY = "toolkit:apps-title"
 
@@ -70,6 +71,7 @@ private const val APPS_TITLE_KEY = "toolkit:apps-title"
 @Composable
 fun HomeScreen(viewModel: LauncherViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val resumable by viewModel.resumableMedia.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
@@ -86,7 +88,7 @@ fun HomeScreen(viewModel: LauncherViewModel = viewModel()) {
 
     val scrollSpec = with(LocalDensity.current) { remember { minimalScrollSpec(28.dp.toPx()) } }
     val watchItems = state.watchItems
-    val watchKeys = watchItems.map { it.key }
+    val watchKeys = listOfNotNull(resumable?.let { RESUME_KEY }) + watchItems.map { it.key }
     val gridKeys = watchKeys + state.apps.map { it.packageName } +
         if (state.hiddenApps.isNotEmpty()) listOf(MORE_APPS_KEY) else emptyList()
 
@@ -130,9 +132,27 @@ fun HomeScreen(viewModel: LauncherViewModel = viewModel()) {
                         .fillMaxSize()
                         .verticalFadeEdges(top = 20.dp, bottom = 28.dp),
                 ) {
-                    if (watchItems.isNotEmpty()) {
+                    if (watchKeys.isNotEmpty()) {
                         item(key = WATCH_TITLE_KEY, span = { GridItemSpan(maxLineSpan) }) {
                             SectionTitle("Continue Watching", accentBar = true)
+                        }
+                        resumable?.let { media ->
+                            item(key = RESUME_KEY) {
+                                ResumeTile(
+                                    media = media,
+                                    app = (state.apps + state.hiddenApps).find { it.packageName == media.packageName },
+                                    dimmed = state.movingKey != null,
+                                    focusRequester = requesterFor(RESUME_KEY),
+                                    onFocused = {
+                                        lastFocusedKey = RESUME_KEY
+                                        lastFocusedIndex = 0
+                                        if (gridState.canScrollBackward) {
+                                            scope.launch { gridState.animateScrollToItem(0) }
+                                        }
+                                    },
+                                    onClick = { if (state.movingKey == null) viewModel.resumeMedia(media) },
+                                )
+                            }
                         }
                         itemsIndexed(watchItems, key = { _, item -> item.key }) { index, item ->
                             val isMoving = item.key == state.movingKey
@@ -147,11 +167,11 @@ fun HomeScreen(viewModel: LauncherViewModel = viewModel()) {
                                     lastFocusedKey = item.key
                                     lastFocusedIndex = watchKeys.indexOf(item.key)
                                     // The first row brings its section title into view too.
-                                    if (index < COLUMNS && gridState.canScrollBackward) {
+                                    if (watchKeys.indexOf(item.key) < COLUMNS && gridState.canScrollBackward) {
                                         scope.launch { gridState.animateScrollToItem(0) }
                                     }
                                 },
-                                onClick = { if (state.movingKey == null) context.safeStart(item.intent()) },
+                                onClick = { if (state.movingKey == null) AppActions.openWatchItem(context, item) },
                                 onLongClick = { if (state.movingKey == null) menuWatchItem = item },
                                 onMoveBy = viewModel::moveBy,
                                 onDrop = viewModel::endMove,

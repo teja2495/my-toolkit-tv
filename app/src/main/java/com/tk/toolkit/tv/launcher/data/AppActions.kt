@@ -60,6 +60,25 @@ object AppActions {
         }
     }
 
+    /** Opens a Continue Watching item, pressing its button in the app if it has one. */
+    fun openWatchItem(context: Context, item: WatchItem) {
+        val intent = item.intent(context) ?: return
+        if (item.pressViewId != null) {
+            val service = ToolkitAccessibilityService.instance
+            if (service != null) {
+                service.pressWhenShown(item.pressViewId)
+            } else {
+                Toast.makeText(context, "Turn on \"Toolkit\" in Settings › Accessibility", Toast.LENGTH_LONG).show()
+            }
+        }
+        context.safeStart(intent)
+    }
+
+    /** The app's launcher intent, preferring its TV entry point. */
+    fun Context.appLaunchIntent(packageName: String): Intent? =
+        packageManager.getLeanbackLaunchIntentForPackage(packageName)
+            ?: packageManager.getLaunchIntentForPackage(packageName)
+
     fun Context.safeStart(intent: Intent) {
         try {
             startActivity(intent)

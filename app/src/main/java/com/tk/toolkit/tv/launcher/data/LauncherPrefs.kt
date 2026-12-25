@@ -32,12 +32,16 @@ class LauncherPrefs(context: Context) {
         prefs.edit { putString(KEY_WATCH_ORDER, keys.joinToString("\n")) }
     }
 
-    /** Continue Watching items in saved order first, then new ones in their default order. */
+    /** Continue Watching items in saved order, with new ones inserted at their default position. */
     fun sortWatchItems(items: List<WatchItem>): List<WatchItem> {
         val rank = prefs.getString(KEY_WATCH_ORDER, null)?.split('\n')
             ?.filter { it.isNotBlank() }.orEmpty()
             .withIndex().associate { (i, key) -> key to i }
-        return items.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+        val sorted = items.filter { it.key in rank }.sortedBy { rank.getValue(it.key) }.toMutableList()
+        items.forEachIndexed { i, item ->
+            if (item.key !in rank) sorted.add(i.coerceAtMost(sorted.size), item)
+        }
+        return sorted
     }
 
     /** Apps in saved order first, then any apps not yet ordered, alphabetically. */

@@ -1,12 +1,17 @@
 package com.tk.toolkit.tv.launcher
 
 import android.app.Application
+import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tk.toolkit.tv.launcher.data.AppActions.appLaunchIntent
+import com.tk.toolkit.tv.launcher.data.AppActions.safeStart
 import com.tk.toolkit.tv.launcher.data.AppRepository
 import com.tk.toolkit.tv.launcher.data.ContinueWatching
 import com.tk.toolkit.tv.launcher.data.LauncherApp
 import com.tk.toolkit.tv.launcher.data.LauncherPrefs
+import com.tk.toolkit.tv.launcher.data.ResumableMedia
+import com.tk.toolkit.tv.launcher.data.ResumableMediaSource
 import com.tk.toolkit.tv.launcher.data.WatchItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +42,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _state = MutableStateFlow(LauncherState())
     val state: StateFlow<LauncherState> = _state.asStateFlow()
 
+    private val mediaSource = ResumableMediaSource.get(application)
+    /** The last media played, or null when there is none to go back to. */
+    val resumableMedia: StateFlow<ResumableMedia?> = mediaSource.media
+    private var resumeJob: Job? = null
+
     private var refreshJob: Job? = null
     private val refreshDispatcher = Dispatchers.IO.limitedParallelism(1)
 
@@ -45,6 +55,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refresh() {
+        // Back on the home screen: don't start playback behind it.
+        resumeJob?.cancel()
+        mediaSource.refresh()
         refreshJob?.cancel()
         refreshJob = viewModelScope.launch {
             val all = withContext(refreshDispatcher) { prefs.sort(repository.loadApps()) }
@@ -73,6 +86,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (!item.removable) return
         prefs.removeWatchItem(item.key)
         _state.update { current -> current.copy(watchItems = current.watchItems - item) }
+    }
+
+    /** Brings the media's app back to the front and plays it. */
+    fun resumeMedia(media: ResumableMedia) {
+        val app = getApplication<Application>()
+        val intent = app.appLaunchIntent(media.packageName) ?: return
+        app.safeStart(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        resumeJob?.cancel()
+        resumeJob = viewModelScope.launch { mediaSource.playWhenOpen(media.packageName) }
     }
 
     fun launchIntent(app: LauncherApp) = repository.launchIntent(app)

@@ -6,7 +6,10 @@ A personal home screen (launcher) for Google TV and Android TV, built with Jetpa
 
 - **Clock header**: the time and date on one compact line, with quick buttons for audio output and system settings.
 - **Audio output picker**: opens Google TV's own audio output menu to switch between TV speakers, HDMI, and Bluetooth devices.
-- **Continue Watching**: pinned shows that open straight into their streaming app. The list is hard-coded in `ContinueWatching.kt` for now.
+- **Continue Watching**: pinned shows that open straight into their streaming app. The list is hard-coded in `ContinueWatching.kt` for now. A Resume tile for the last thing played comes first, until that app is force stopped; it needs notification access, granted over adb:
+  ```bash
+  adb shell cmd notification allow_listener com.tk.toolkit.tv/com.tk.toolkit.tv.core.MediaAccessService
+  ```
 - **App grid**: apps shown as their TV banners (or a tinted icon tile), with a soft glow on focus.
 - **App menu** (long-press OK on an app): move it to reorder the grid, hide it in **More Apps**, open App info, force stop, or uninstall.
 - **Home button takeover**: an optional Accessibility service sends the Home button and the stock home screen to Toolkit, so you don't have to disable the stock launcher. It also powers one-click Force stop.

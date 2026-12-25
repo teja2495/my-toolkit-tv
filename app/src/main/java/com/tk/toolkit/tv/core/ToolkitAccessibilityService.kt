@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -16,6 +17,7 @@ import com.tk.toolkit.tv.launcher.data.AppActions
  * - Sends the Home button (and the stock Google TV home screen) to Toolkit, so it works as
  *   the launcher without disabling the stock one.
  * - Drives the system App info screen to press "Force stop" → "OK" after [forceStop].
+ * - Presses a button in an app that's being opened, with [pressWhenShown].
  */
 class ToolkitAccessibilityService : AccessibilityService() {
 
@@ -31,6 +33,7 @@ class ToolkitAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -46,6 +49,37 @@ class ToolkitAccessibilityService : AccessibilityService() {
             AppActions.appInfoIntent(packageName)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
         )
+    }
+
+    private var pressViewId: String? = null
+    private var pressDeadline = 0L
+    private val pressPoll = object : Runnable {
+        override fun run() {
+            val viewId = pressViewId ?: return
+            val pressed = rootInActiveWindow
+                ?.findAccessibilityNodeInfosByViewId(viewId).orEmpty()
+                .firstOrNull { it.isVisibleToUser && it.isEnabled }
+                ?.clickableAncestor()
+                ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            if (pressed || SystemClock.uptimeMillis() >= pressDeadline) pressViewId = null
+            else handler.postDelayed(this, PRESS_POLL_MS)
+        }
+    }
+
+    /**
+     * Presses the button with resource name [viewId] as soon as it's on screen. The app must be
+     * listed in accessibility_service.xml. Gives up quietly if it never shows.
+     */
+    fun pressWhenShown(viewId: String) {
+        cancelPress()
+        pressViewId = viewId
+        pressDeadline = SystemClock.uptimeMillis() + PRESS_TIMEOUT_MS
+        handler.postDelayed(pressPoll, PRESS_POLL_MS)
+    }
+
+    private fun cancelPress() {
+        pressViewId = null
+        handler.removeCallbacks(pressPoll)
     }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -116,6 +150,7 @@ class ToolkitAccessibilityService : AccessibilityService() {
     }
 
     private fun openToolkit() {
+        cancelPress()
         startActivity(
             Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
@@ -152,6 +187,8 @@ class ToolkitAccessibilityService : AccessibilityService() {
             private set
 
         private const val TIMEOUT_MS = 6_000L
+        private const val PRESS_TIMEOUT_MS = 15_000L
+        private const val PRESS_POLL_MS = 250L
         private const val LONG_PRESS_MS = 600L
         private const val STOCK_LAUNCHER = "com.google.android.apps.tv.launcherx"
         private const val STOCK_HOME_ACTIVITY = "com.google.android.apps.tv.launcherx.home.HomeActivity"
