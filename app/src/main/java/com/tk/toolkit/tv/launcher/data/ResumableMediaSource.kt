@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -12,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
 import com.tk.toolkit.tv.core.MediaAccessService
+import com.tk.toolkit.tv.core.ToolkitAccessibilityService
 import com.tk.toolkit.tv.launcher.data.AppActions.appLaunchIntent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +35,7 @@ data class ResumableMedia(
 class ResumableMediaSource private constructor(private val context: Context) {
 
     private val manager = context.getSystemService(MediaSessionManager::class.java)
+    private val audio = context.getSystemService(AudioManager::class.java)
     private val listener = ComponentName(context, MediaAccessService::class.java)
     private val handler = Handler(Looper.getMainLooper())
 
@@ -64,15 +67,27 @@ class ResumableMediaSource private constructor(private val context: Context) {
     }
 
     /**
-     * Plays [packageName]'s session once the app is back in front. Apps recreate their session
-     * and can ignore play while reopening, so this asks again until it's playing.
+     * Plays [packageName]'s media once the app is back in front. Apps recreate their session
+     * and can ignore play while reopening, so this asks again until it's playing. Some, like
+     * YouTube, reopen paused and have no session until they play, so those get a key press.
      */
     suspend fun playWhenOpen(packageName: String) {
-        repeat(PLAY_ATTEMPTS) {
+        val isYouTube = packageName == YOUTUBE
+        var pressesLeft = if (isYouTube) YOUTUBE_PRESSES else 1
+        repeat(PLAY_ATTEMPTS) { attempt ->
             delay(PLAY_RETRY_MS)
-            val controller = controllers.firstOrNull { it.packageName == packageName } ?: return@repeat
-            if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) return
-            controller.transportControls.play()
+            val controller = controllers.firstOrNull { it.packageName == packageName }
+            if (controller != null) {
+                if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) return
+                controller.transportControls.play()
+                return@repeat
+            }
+            if (audio.isMusicActive) return
+            // Leave time for the player to reload first, and for each press to take effect.
+            if (pressesLeft > 0 && attempt >= FIRST_PRESS_ATTEMPT && attempt % 2 == 0) {
+                val pressed = ToolkitAccessibilityService.instance?.pressPlay(packageName, useOk = isYouTube)
+                if (pressed == true) pressesLeft--
+            }
         }
     }
 
@@ -122,6 +137,9 @@ class ResumableMediaSource private constructor(private val context: Context) {
 
         private const val PLAY_ATTEMPTS = 12
         private const val PLAY_RETRY_MS = 700L
+        private const val FIRST_PRESS_ATTEMPT = 2
+        private const val YOUTUBE_PRESSES = 3
+        private const val YOUTUBE = "com.google.android.youtube.tv"
         private val TITLE_KEYS = listOf(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, MediaMetadata.METADATA_KEY_TITLE)
     }
 }

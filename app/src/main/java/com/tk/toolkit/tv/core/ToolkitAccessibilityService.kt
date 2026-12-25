@@ -18,6 +18,7 @@ import com.tk.toolkit.tv.launcher.data.AppActions
  *   the launcher without disabling the stock one.
  * - Drives the system App info screen to press "Force stop" → "OK" after [forceStop].
  * - Presses a button in an app that's being opened, with [pressWhenShown].
+ * - Presses play in an app that reopened paused, with [pressPlay].
  */
 class ToolkitAccessibilityService : AccessibilityService() {
 
@@ -75,6 +76,15 @@ class ToolkitAccessibilityService : AccessibilityService() {
         pressViewId = viewId
         pressDeadline = SystemClock.uptimeMillis() + PRESS_TIMEOUT_MS
         handler.postDelayed(pressPoll, PRESS_POLL_MS)
+    }
+
+    /**
+     * Presses play/pause on the remote's behalf while [packageName] is in front, or OK with
+     * [useOk], for apps that ignore the play/pause key Android lets a service send.
+     */
+    fun pressPlay(packageName: String, useOk: Boolean): Boolean {
+        if (rootInActiveWindow?.packageName?.toString() != packageName) return false
+        return performGlobalAction(if (useOk) GLOBAL_ACTION_DPAD_CENTER else GLOBAL_ACTION_KEYCODE_HEADSETHOOK)
     }
 
     private fun cancelPress() {
